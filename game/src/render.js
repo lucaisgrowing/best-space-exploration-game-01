@@ -74,7 +74,7 @@ export function createRenderer(canvas) {
     const grad = g.createRadialGradient(128, 128, 0, 128, 128, 128);
     grad.addColorStop(0, color);
     grad.addColorStop(1, 'rgba(0,0,0,0)');
-    g.globalAlpha = 0.16;
+    g.globalAlpha = 0.3;
     g.fillStyle = grad;
     g.fillRect(0, 0, 256, 256);
     return c;
@@ -89,11 +89,24 @@ export function createRenderer(canvas) {
       if (sy > VIEW.height + 40) sy -= FIELD.height;
       if (sx < -40 || sx > VIEW.width + 40 || sy < -40 || sy > VIEW.height + 40) continue;
       const tw = 0.55 + 0.45 * Math.sin(state.elapsed * 1.7 + st.tw);
-      ctx.globalAlpha = tw * (0.4 + st.layer * 0.25);
-      ctx.fillStyle = st.layer === 2 ? '#e8f1ff' : '#aebfe0';
+      ctx.globalAlpha = tw * (0.55 + st.layer * 0.2);
+      ctx.fillStyle = st.color ?? (st.layer === 2 ? '#e8f1ff' : '#aebfe0');
       ctx.beginPath();
       ctx.arc(sx, sy, st.r, 0, TAU);
       ctx.fill();
+      // The brightest stars get a cross sparkle so the field has points of
+      // light the eye can anchor on, not just flat dots.
+      if (st.r > 2.1) {
+        ctx.globalAlpha = tw * 0.5;
+        ctx.strokeStyle = st.color ?? '#e8f1ff';
+        ctx.lineWidth = 1;
+        ctx.beginPath();
+        ctx.moveTo(sx - st.r * 2.2, sy);
+        ctx.lineTo(sx + st.r * 2.2, sy);
+        ctx.moveTo(sx, sy - st.r * 2.2);
+        ctx.lineTo(sx, sy + st.r * 2.2);
+        ctx.stroke();
+      }
     }
     ctx.globalAlpha = 1;
   }
@@ -264,7 +277,7 @@ export function createRenderer(canvas) {
     }
   }
 
-  function drawStation(state, hideLabels) {
+  function drawStation(state, hideLabels, screen) {
     const st = state.station;
     const x = st.x;
     const y = st.y;
@@ -309,7 +322,9 @@ export function createRenderer(canvas) {
       ctx.fillStyle = PALETTE.text;
       ctx.fillText(st.name, x, y - st.radius - 12);
     }
-    if (state.nearStation && !state.docked) {
+    // The dock prompt only makes sense while actually flying: on the title
+    // screen it used to print over the ship parked at the station.
+    if (state.nearStation && !state.docked && screen === SCREEN.PLAY) {
       ctx.font = `600 14px ${FONT}`;
       ctx.fillStyle = PALETTE.gold;
       ctx.fillText('Press E to dock', x, y + st.radius + 26);
@@ -328,11 +343,26 @@ export function createRenderer(canvas) {
       else ctx.lineTo(px, py);
     });
     ctx.closePath();
-    ctx.fillStyle = '#475569';
+    // Lit from the upper left so rocks read as solid bodies, not flat
+    // grey cut-outs; two craters break the silhouette up.
+    const g = ctx.createRadialGradient(-a.radius * 0.35, -a.radius * 0.35, a.radius * 0.1, 0, 0, a.radius * 1.15);
+    g.addColorStop(0, '#7c8aa0');
+    g.addColorStop(0.55, '#475569');
+    g.addColorStop(1, '#1e293b');
+    ctx.fillStyle = g;
     ctx.fill();
-    ctx.strokeStyle = '#7c8aa0';
+    ctx.strokeStyle = '#8fa3c0';
     ctx.lineWidth = 1.5;
     ctx.stroke();
+    ctx.fillStyle = 'rgba(15, 23, 42, 0.55)';
+    const c1 = a.verts[2] ?? a.verts[0];
+    const c2 = a.verts[6] ?? a.verts[0];
+    ctx.beginPath();
+    ctx.arc(Math.cos(c1.a) * c1.r * a.radius * 0.45, Math.sin(c1.a) * c1.r * a.radius * 0.45, a.radius * 0.2, 0, TAU);
+    ctx.fill();
+    ctx.beginPath();
+    ctx.arc(Math.cos(c2.a) * c2.r * a.radius * 0.4, Math.sin(c2.a) * c2.r * a.radius * 0.4, a.radius * 0.14, 0, TAU);
+    ctx.fill();
     ctx.restore();
   }
 
@@ -386,6 +416,9 @@ export function createRenderer(canvas) {
     ctx.save();
     ctx.translate(ship.x, ship.y);
     ctx.rotate(ship.angle);
+    // The Kestrel was a speck at play scale; 1.35x plus a cyan glow makes
+    // it the thing the eye finds first in every frame.
+    ctx.scale(1.35, 1.35);
     // Engine flame, flickering.
     if (ship.thrusting) {
       const fl = 16 + Math.sin(state.elapsed * 40) * 5;
@@ -398,6 +431,8 @@ export function createRenderer(canvas) {
       ctx.fill();
     }
     // Hull dart.
+    ctx.shadowColor = '#22d3ee';
+    ctx.shadowBlur = 12;
     ctx.fillStyle = '#f8fafc';
     ctx.beginPath();
     ctx.moveTo(18, 0);
@@ -406,6 +441,7 @@ export function createRenderer(canvas) {
     ctx.lineTo(-12, 11);
     ctx.closePath();
     ctx.fill();
+    ctx.shadowBlur = 0;
     ctx.strokeStyle = '#7dd3fc';
     ctx.lineWidth = 1.5;
     ctx.stroke();
@@ -447,7 +483,7 @@ export function createRenderer(canvas) {
     ctx.translate(VIEW.width / 2 - cam.x, VIEW.height / 2 - cam.y);
     for (const p of state.planets) drawPlanet(state, p, hideLabels);
     for (const t of state.sites) drawSite(state, t, hideLabels);
-    drawStation(state, hideLabels);
+    drawStation(state, hideLabels, screen);
     for (const a of state.asteroids) drawAsteroid(a);
     for (const pk of state.pickups) drawPickup(pk);
     for (const p of state.pirates) drawPirate(p);
@@ -665,7 +701,7 @@ export function createRenderer(canvas) {
 
   // --- screens -----------------------------------------------------------------
   function drawTitle(state, best) {
-    dim(0.55);
+    dim(0.45);
     ctx.textAlign = 'center';
     ctx.fillStyle = PALETTE.text;
     ctx.font = `800 76px ${FONT}`;
@@ -821,6 +857,13 @@ export function createRenderer(canvas) {
       drawTitle(state, best);
       return;
     }
+    // On the end screens the panel carries the story: the HUD (manifest,
+    // log, minimap) used to show through the dim and collide with it.
+    if (screen === SCREEN.WIN || screen === SCREEN.OVER) {
+      if (screen === SCREEN.OVER) drawOver(state);
+      else drawWin(state, best);
+      return;
+    }
     drawTopBar(state);
     drawManifest(state);
     drawLog(state);
@@ -833,10 +876,6 @@ export function createRenderer(canvas) {
       drawPaused();
     } else if (screen === SCREEN.DOCKED) {
       drawDocked(state);
-    } else if (screen === SCREEN.OVER) {
-      drawOver(state);
-    } else if (screen === SCREEN.WIN) {
-      drawWin(state, best);
     }
   }
 

@@ -56,10 +56,11 @@ export function stageShot(name, world) {
   }
 
   if (name === 'explore') {
-    // Survey Verdant, then hold near the ringed giant Halcyon.
+    // Survey Verdant, then hold near the ringed giant Halcyon, framed so
+    // the planet sits centre-right instead of half out of the bottom edge.
     flyToScan(world, findPlanet(world, 'verdant'), 40);
     const h = findPlanet(world, 'halcyon');
-    flyTo(world, h.x - 260, h.y - 180, 60, 14);
+    flyTo(world, h.x - 240, h.y - 60, 60, 14);
     return { screen: SCREEN.PLAY, best: 0 };
   }
 
@@ -77,11 +78,11 @@ export function stageShot(name, world) {
   }
 
   if (name === 'complete') {
-    // Greedy tour: always the nearest unscanned planet; dock for fuel and
-    // repairs whenever the ship is running low.
-    const deadline = Math.ceil(600 / STEP);
-    for (let i = 0; i < deadline; i++) {
-      if (state.won || state.lost) break;
+    // Sweep the three anomaly sites first (they don't trigger the win, so
+    // they have to come before the last planet), then the greedy planet
+    // tour. Dock for fuel and repairs whenever the ship is running low.
+    // The win screen then reads 6/6 planets, 3/3 anomalies, pirates down.
+    const dockIfLow = () => {
       if ((state.ship.fuel < 25 || state.ship.hull < 40) && !state.docked) {
         flyTo(world, state.station.x, state.station.y + 90, 80, 60);
         const ctl = { ax: 0, ay: 0, firing: false, aimX: 0, aimY: 0, scanning: false, dockPressed: true };
@@ -92,8 +93,31 @@ export function stageShot(name, world) {
           world.sellData();
           world.step(STEP, { ...ctl, dockPressed: true });
         }
-        continue;
       }
+    };
+    for (const site of state.sites) {
+      if (state.won || state.lost) break;
+      dockIfLow();
+      if (!site.scanned) flyToScan(world, site, 120);
+    }
+    // Hunt the pirate drones before the last planet falls: fly at each
+    // living one and let the autopilot's guns do the work, with a
+    // per-pirate time cap so a wily drone can't stall the staging run.
+    for (const pirate of state.pirates) {
+      if (state.won || state.lost) break;
+      dockIfLow();
+      const cap = Math.ceil(40 / STEP);
+      for (let i = 0; i < cap; i++) {
+        if (state.won || state.lost || !pirate.alive) break;
+        dockIfLow();
+        const ctl = autopilotCtl(state, { x: pirate.x, y: pirate.y, arrive: 200, scan: null });
+        world.step(STEP, ctl);
+      }
+    }
+    const deadline = Math.ceil(600 / STEP);
+    for (let i = 0; i < deadline; i++) {
+      if (state.won || state.lost) break;
+      dockIfLow();
       const next = state.planets
         .filter((p) => !p.scanned)
         .sort((a, b) => Math.hypot(a.x - state.ship.x, a.y - state.ship.y) - Math.hypot(b.x - state.ship.x, b.y - state.ship.y))[0];

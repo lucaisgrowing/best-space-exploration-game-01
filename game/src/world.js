@@ -36,24 +36,29 @@ export function createWorld(rnd) {
   // --- fixed scenery, seeded once ---------------------------------------
   const stars = [];
   const layerFactor = [0.22, 0.45, 0.75];
+  // 960 stars over the field: at any camera position ~60 are visible, so
+  // the void reads as deep space instead of an empty black sheet. A few
+  // warm gold and cyan stars keep the field from looking monochrome.
+  const starColors = ['#aebfe0', '#aebfe0', '#aebfe0', '#e8f1ff', '#e8f1ff', '#fcd34d', '#67e8f9', '#fca5a5'];
   for (let layer = 0; layer < 3; layer++) {
-    for (let i = 0; i < 90; i++) {
+    for (let i = 0; i < 320; i++) {
       stars.push({
         x: rnd() * FIELD.width,
         y: rnd() * FIELD.height,
-        r: 0.5 + rnd() * 1.3,
+        r: 0.6 + rnd() * 1.8,
         tw: rnd() * TAU,
         layer,
         factor: layerFactor[layer],
+        color: starColors[Math.floor(rnd() * starColors.length)],
       });
     }
   }
   const nebulae = [];
-  for (let i = 0; i < 4; i++) {
+  for (let i = 0; i < 7; i++) {
     nebulae.push({
       x: 400 + rnd() * (FIELD.width - 800),
       y: 300 + rnd() * (FIELD.height - 600),
-      r: 520 + rnd() * 380,
+      r: 600 + rnd() * 500,
       color: i % 4,
     });
   }
